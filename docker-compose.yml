@@ -1,0 +1,102 @@
+version: '3.8'
+
+services:
+  # Arena - Simulation Environment (Web Interface)
+  arena:
+    build:
+      context: ./arena_project
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"  # Web interface for simulation environment
+    volumes:
+      - ./arena_project:/app
+      - shared_data:/shared_data
+      - shared_models:/shared_models
+    environment:
+      - PYTHONUNBUFFERED=1
+      - FLASK_ENV=development
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    depends_on:
+      - mlflow
+    networks:
+      - cybersec_network
+    command: python main.py
+
+  # Red Bot - Offensive AI Agent
+  red_bot:
+    build:
+      context: ./red_project
+      dockerfile: Dockerfile
+    volumes:
+      - ./red_project:/app
+      - shared_data:/shared_data
+      - shared_models:/shared_models
+    environment:
+      - PYTHONUNBUFFERED=1
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    depends_on:
+      - arena
+      - mlflow
+    networks:
+      - cybersec_network
+    command: python main.py
+
+  # Blue Bot - Defensive AI Agent
+  blue_bot:
+    build:
+      context: ./blue_project
+      dockerfile: Dockerfile
+    volumes:
+      - ./blue_project:/app
+      - shared_data:/shared_data
+      - shared_models:/shared_models
+    environment:
+      - PYTHONUNBUFFERED=1
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    depends_on:
+      - arena
+      - mlflow
+    networks:
+      - cybersec_network
+    command: python main.py
+
+  # MLflow for experiment tracking
+  mlflow:
+    image: python:3.9-slim
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    environment:
+      - PYTHONUNBUFFERED=1
+    networks:
+      - cybersec_network
+    command: >
+      bash -c "pip install mlflow==2.5.0 && 
+               mlflow server --host 0.0.0.0 --port 5000 --default-artifact-root /mlflow"
+
+  # Database for storing simulation results
+  postgres:
+    image: postgres:13
+    environment:
+      - POSTGRES_DB=cybersec_db
+      - POSTGRES_USER=cybersec_user
+      - POSTGRES_PASSWORD=cybersec_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - cybersec_network
+    ports:
+      - "5432:5432"
+
+volumes:
+  shared_data:
+  shared_models:
+  mlflow_data:
+  postgres_data:
+
+networks:
+  cybersec_network:
+    driver: bridge
+
+
